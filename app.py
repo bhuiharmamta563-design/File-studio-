@@ -1,1 +1,376 @@
+import hashlib
+import io
+import json
+import shutil
+import time
+import zipfile
+from datetime import datetime
+from pathlib import Path
 
+import pandas as pd
+import streamlit as st
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+
+st.set_page_config(page_title="My Files Pro", page_icon="📁", layout="centered")
+
+# ---------------------------------------------------------------- setup
+ROOT = Path("storage")
+TRASH = ROOT / ".trash"
+META = ROOT / ".meta.json"
+
+CATS = {
+    "Photos": ("🖼️", {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}),
+    "Videos": ("🎬", {".mp4", ".mkv", ".mov", ".avi", ".webm"}),
+    "Audio": ("🎵", {".mp3", ".wav", ".m4a", ".flac", ".ogg", ".aac"}),
+    "Documents": ("📄", {".pdf", ".doc", ".docx", ".txt", ".xls", ".xlsx", ".ppt", ".pptx", ".csv", ".md"}),
+    "APKs": ("🤖", {".apk"}),
+    "Archives": ("🗜️", {".zip", ".rar", ".7z", ".tar", ".gz"}),
+    "Others": ("📦", set()),
+}
+RESOLUTIONS = {
+    "Phone 1080×2400": (1080, 2400),
+    "Phone 1080×1920": (1080, 1920),
+    "Desktop 1920×1080": (1920, 1080),
+    "4K 3840×2160": (3840, 2160),
+}
+
+ROOT.mkdir(exist_ok=True)
+TRASH.mkdir(exist_ok=True)
+for _c in CATS:
+    (ROOT / _c).mkdir(exist_ok=True)
+
+st.markdown(
+    """
+    <style>
+    .stApp {background:#000; color:#fff;}
+    .card {background:#1c1c1e; border-radius:24px; padding:22px 24px; margin-bottom:14px;}
+    .big {font-size:2.3rem; font-weight:700;}
+    .muted {color:#9a9aa0; font-size:1rem;}
+    div.stButton > button {border-radius:18px; padding:14px 6px; background:#1c1c1e; color:#fff; border:0;}
+    div.stButton > button:hover {background:#2a2a2d; color:#6aa9ff;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+# ---------------------------------------------------------------- helpers
+def human(n):
+    for u in ["B", "KB", "MB", "GB", "TB"]:
+        if n < 1024 or u == "TB":
+            return f"{n:.0f} {u}" if u == "B" else f"{n:.1f} {u}"
+        n /= 1024
+
+
+def cat_of(p: Path):
+    ext = p.suffix.lower()
+    for c, (_, exts) in CATS.items():
+        if ext in exts:
+            return c
+    return "Others"
+
+
+def all_files():
+    return [p for p in ROOT.rglob("*") if p.is_file() and not p.name.startswith(".") and ".trash" not in p.parts]
+
+
+def load_meta():
+    try:
+        return json.loads(META.read_text())
+    except Exception:
+        return {"fav": []}
+
+
+def save_meta(m):
+    META.write_text(json.dumps(m))
+
+
+def unique_path(path: Path):
+    if not path.exists():
+        return path
+    i = 1
+    while True:
+        cand = path.with_name(f"{path.stem} ({i}){path.suffix}")
+        if not cand.exists():
+            return cand
+        i += 1
+
+
+def go(page, cat=None):
+    st.session_state["page"] = page
+    if cat:
+        st.session_state["cat"] = cat
+
+
+def open_preview(p):
+    st.session_state["preview"] = str(p)
+
+
+def md5(p: Path):
+    h = hashlib.md5()
+    with open(p, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def when(p: Path):
+    return datetime.fromtimestamp(p.stat().st_mtime).strftime("%d %b %Y, %H:%M")
+
+
+# ---------------------------------------------------------------- preview
+def wallpaper_maker(p: Path):
+    img = Image.open(p).convert("RGB")
+    res = st.selectbox("Size", list(RESOLUTIONS), key="wp_res")
+    c1, c2 = st.columns(2)
+    blur = c1.slider("Blur", 0, 20, 0, key="wp_blur")
+    bright = c2.slider("Brightness", 0.3, 1.7, 1.0, 0.05, key="wp_bright")
+    out = ImageOps.fit(img, RESOLUTIONS[res], Image.LANCZOS)
+    if blur:
+        out = out.filter(ImageFilter.GaussianBlur(blur))
+    out = ImageEnhance.Brightness(out).enhance(bright)
+    st.image(out)
+    buf = io.BytesIO()
+    out.save(buf, "JPEG", quality=92)
+    st.download_button("⬇️ Download wallpaper", buf.getvalue(), f"wallpaper_{p.stem}.jpg", "image/jpeg", key="wp_dl")
+
+
+def preview_block():
+    sp = st.session_state.get("preview")
+    if not sp:
+        return
+    p = Path(sp)
+    if not p.exists():
+        st.session_state["preview"] = None
+        return
+    with st.container(border=True):
+        top = st.columns([5, 1])
+        top[0].markdown(f"**{p.name}**  \n<span class='muted'>{human(p.stat().st_size)} · {when(p)}</span>", unsafe_allow_html=True)
+        if top[1].button("✖", key="close_prev"):
+            st.session_state["preview"] = None
+            st.rerun()
+        c = cat_of(p)
+        if c == "Photos":
+            st.image(str(p))
+            if st.toggle("🎨 Wallpaper maker", key="wp_toggle"):
+                wallpaper_maker(p)
+        elif c == "Videos":
+            st.video(str(p))
+        elif c == "Audio":
+            st.audio(str(p))
+        elif p.suffix.lower() in {".txt", ".md"}:
+            st.text(p.read_text(errors="ignore")[:5000])
+        elif p.suffix.lower() == ".csv":
+            try:
+                st.dataframe(pd.read_csv(p).head(200))
+            except Exception:
+                st.info("CSV preview नहीं हो पाया।")
+        else:
+            st.info("इस फाइल का preview उपलब्ध नहीं है, डाउनलोड कर लो।")
+        st.download_button("⬇️ Download", p.read_bytes(), p.name, key=f"pv_dl_{p}")
+
+
+# ---------------------------------------------------------------- file actions
+def file_actions(p: Path):
+    meta = load_meta()
+    rel = str(p)
+    is_fav = rel in meta["fav"]
+    c1, c2, c3, c4 = st.columns(4)
+    c1.button("👁️ Open", key=f"o_{p}", on_click=open_preview, args=(p,))
+    c2.download_button("⬇️", p.read_bytes(), p.name, key=f"d_{p}")
+    if c3.button("⭐" if not is_fav else "★", key=f"f_{p}"):
+        if is_fav:
+            meta["fav"].remove(rel)
+        else:
+            meta["fav"].append(rel)
+        save_meta(meta)
+        st.rerun()
+    if c4.button("🗑️", key=f"x_{p}"):
+        shutil.move(str(p), str(unique_path(TRASH / f"{int(time.time())}__{p.name}")))
+        if rel in meta["fav"]:
+            meta["fav"].remove(rel)
+            save_meta(meta)
+        st.rerun()
+    new = st.text_input("Rename", p.name, key=f"rn_{p}")
+    if new != p.name and st.button("Save name", key=f"rs_{p}"):
+        target = p.with_name(new)
+        if target.exists():
+            st.error("इस नाम की फाइल पहले से है।")
+        else:
+            p.rename(target)
+            if rel in meta["fav"]:
+                meta["fav"][meta["fav"].index(rel)] = str(target)
+                save_meta(meta)
+            st.rerun()
+
+
+# ---------------------------------------------------------------- pages
+def page_home():
+    files = all_files()
+    used = sum(f.stat().st_size for f in files)
+    total, _, free = shutil.disk_usage(".")
+    st.markdown(
+        f"<div class='card'><div class='muted'>All files</div><br>"
+        f"<span class='big'>{human(used)}</span> <span class='muted'>| {human(total)} server disk</span></div>",
+        unsafe_allow_html=True,
+    )
+    st.progress(min(used / total, 1.0))
+
+    counts = {c: 0 for c in CATS}
+    for f in files:
+        counts[cat_of(f)] += 1
+    cols = st.columns(3)
+    for i, (c, (icon, _)) in enumerate(CATS.items()):
+        cols[i % 3].button(f"{icon}\n\n{c}\n\n{counts[c]}", key=f"tile_{c}", on_click=go, args=("Files", c))
+
+    meta = load_meta()
+    favs = [Path(x) for x in meta["fav"] if Path(x).exists()]
+    if favs:
+        st.subheader("⭐ Favorites")
+        for p in favs[:5]:
+            st.button(f"{CATS[cat_of(p)][0]} {p.name}", key=f"hf_{p}", on_click=open_preview, args=(p,))
+
+    st.subheader("🕘 Recents")
+    recents = sorted(files, key=lambda x: x.stat().st_mtime, reverse=True)[:8]
+    if not recents:
+        st.info("अभी कोई फाइल नहीं है। Upload tab से फाइलें डालो।")
+    for p in recents:
+        st.button(f"{CATS[cat_of(p)][0]} {p.name} · {human(p.stat().st_size)}", key=f"hr_{p}", on_click=open_preview, args=(p,))
+
+
+def page_files():
+    c1, c2 = st.columns(2)
+    cat = c1.selectbox("Category", ["All", "Favorites"] + list(CATS), key="cat")
+    sort = c2.selectbox("Sort", ["Newest", "Oldest", "Name A-Z", "Largest", "Smallest"])
+    q = st.text_input("🔍 Search", placeholder="फाइल का नाम लिखो")
+    view = st.radio("View", ["List", "Grid"], horizontal=True)
+
+    files = all_files()
+    if cat == "Favorites":
+        fav = set(load_meta()["fav"])
+        files = [f for f in files if str(f) in fav]
+    elif cat != "All":
+        files = [f for f in files if cat_of(f) == cat]
+    if q:
+        files = [f for f in files if q.lower() in f.name.lower()]
+    keyf = {
+        "Newest": (lambda x: -x.stat().st_mtime),
+        "Oldest": (lambda x: x.stat().st_mtime),
+        "Name A-Z": (lambda x: x.name.lower()),
+        "Largest": (lambda x: -x.stat().st_size),
+        "Smallest": (lambda x: x.stat().st_size),
+    }[sort]
+    files.sort(key=keyf)
+
+    st.caption(f"{len(files)} files · {human(sum(f.stat().st_size for f in files))}")
+    per = 12
+    pages = max(1, -(-len(files) // per))
+    pg = st.number_input("Page", 1, pages, 1) if pages > 1 else 1
+    chunk = files[(pg - 1) * per : pg * per]
+
+    if view == "Grid":
+        cols = st.columns(3)
+        for i, p in enumerate(chunk):
+            with cols[i % 3]:
+                if cat_of(p) == "Photos":
+                    st.image(str(p))
+                else:
+                    st.markdown(f"<div style='font-size:3rem;text-align:center'>{CATS[cat_of(p)][0]}</div>", unsafe_allow_html=True)
+                st.caption(p.name)
+                st.button("Open", key=f"g_{p}", on_click=open_preview, args=(p,))
+    else:
+        for p in chunk:
+            with st.expander(f"{CATS[cat_of(p)][0]} {p.name} · {human(p.stat().st_size)} · {when(p)}"):
+                file_actions(p)
+
+    if files:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for p in files:
+                z.write(p, p.name)
+        st.download_button(f"📦 Download all {len(files)} as ZIP", buf.getvalue(), "files.zip", "application/zip")
+
+
+def page_upload():
+    st.subheader("⬆️ Upload")
+    ups = st.file_uploader("फाइलें चुनो (अपने-आप category में चली जाएँगी)", accept_multiple_files=True)
+    if ups and st.button("Save files"):
+        for u in ups:
+            tmp = Path(u.name)
+            dest = unique_path(ROOT / cat_of(tmp) / tmp.name)
+            dest.write_bytes(u.getbuffer())
+        st.success(f"{len(ups)} फाइलें save हो गईं।")
+
+
+def page_tools():
+    t1, t2, t3, t4 = st.tabs(["📊 Storage", "👯 Duplicates", "🗑️ Trash", "💾 Backup"])
+    files = all_files()
+
+    with t1:
+        if files:
+            rows = {}
+            for f in files:
+                rows[cat_of(f)] = rows.get(cat_of(f), 0) + f.stat().st_size / 1e6
+            st.bar_chart(pd.Series(rows, name="MB"))
+            st.markdown("**Top 10 largest**")
+            top = sorted(files, key=lambda x: -x.stat().st_size)[:10]
+            st.dataframe(pd.DataFrame({"File": [f.name for f in top], "Size": [human(f.stat().st_size) for f in top]}))
+        else:
+            st.info("कोई फाइल नहीं।")
+
+    with t2:
+        if st.button("Scan for duplicates"):
+            by_size = {}
+            for f in files:
+                by_size.setdefault(f.stat().st_size, []).append(f)
+            groups = {}
+            for fl in by_size.values():
+                if len(fl) > 1:
+                    for f in fl:
+                        groups.setdefault(md5(f), []).append(f)
+            st.session_state["dups"] = [g for g in groups.values() if len(g) > 1]
+        for g in st.session_state.get("dups", []):
+            with st.container(border=True):
+                for p in g:
+                    if p.exists():
+                        c1, c2 = st.columns([4, 1])
+                        c1.write(f"{p.name} · {human(p.stat().st_size)}")
+                        if c2.button("🗑️", key=f"dup_{p}"):
+                            shutil.move(str(p), str(unique_path(TRASH / f"{int(time.time())}__{p.name}")))
+                            st.rerun()
+        if "dups" in st.session_state and not st.session_state["dups"]:
+            st.success("कोई duplicate नहीं मिला 🎉")
+
+    with t3:
+        trashed = [p for p in TRASH.iterdir() if p.is_file()]
+        if not trashed:
+            st.info("Trash खाली है।")
+        for p in trashed:
+            c1, c2 = st.columns([4, 1])
+            name = p.name.split("__", 1)[-1]
+            c1.write(f"{name} · {human(p.stat().st_size)}")
+            if c2.button("↩️", key=f"rst_{p}"):
+                shutil.move(str(p), str(unique_path(ROOT / cat_of(Path(name)) / name)))
+                st.rerun()
+        if trashed and st.button("Empty trash"):
+            for p in trashed:
+                p.unlink()
+            st.rerun()
+
+    with t4:
+        if files:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+                for p in files:
+                    z.write(p, str(p.relative_to(ROOT)))
+            st.download_button("Download full backup (ZIP)", buf.getvalue(), "backup.zip", "application/zip")
+        st.caption("⚠️ Streamlit Cloud पर server restart होने से फाइलें मिट सकती हैं, इसलिए backup लेते रहो।")
+
+
+# ---------------------------------------------------------------- main
+st.title("My Files")
+st.session_state.setdefault("page", "Home")
+st.radio("Menu", ["Home", "Files", "Upload", "Tools"], key="page", horizontal=True, label_visibility="collapsed")
+
+preview_block()
+
+{"Home": page_home, "Files": page_files, "Upload": page_upload, "Tools": page_tools}[st.session_state["page"]]()
