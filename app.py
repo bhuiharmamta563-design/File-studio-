@@ -43,11 +43,16 @@ for _c in CATS:
 st.markdown(
     """
     <style>
-    .stApp {background:#000; color:#fff;}
+    .stApp {background:#000; color:#fff; font-weight:700;}
+    .stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea {font-size:1.15rem !important; font-weight:700 !important;}
+    .stApp h1 {font-size:2.7rem !important; font-weight:800 !important;}
+    .stApp h2, .stApp h3 {font-size:1.9rem !important; font-weight:800 !important;}
+    [data-testid="stCaptionContainer"] p {font-size:1.05rem !important; font-weight:600 !important;}
     .card {background:#1c1c1e; border-radius:24px; padding:22px 24px; margin-bottom:14px;}
-    .big {font-size:2.3rem; font-weight:700;}
-    .muted {color:#9a9aa0; font-size:1rem;}
-    div.stButton > button {border-radius:18px; padding:14px 6px; background:#1c1c1e; color:#fff; border:0;}
+    .big {font-size:2.6rem; font-weight:800;}
+    .muted {color:#9a9aa0; font-size:1.1rem; font-weight:700;}
+    div.stButton > button, div.stDownloadButton > button {border-radius:18px; padding:16px 8px; background:#1c1c1e; color:#fff; border:0;}
+    div.stButton > button p, div.stDownloadButton > button p {font-size:1.2rem !important; font-weight:800 !important;}
     div.stButton > button:hover {background:#2a2a2d; color:#6aa9ff;}
     </style>
     """,
