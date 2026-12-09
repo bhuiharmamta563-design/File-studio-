@@ -42,10 +42,10 @@ for _c in CATS:
 
 # Soft हमेशा default रहता है; बाकी modes ऊपर Mode बटन से बदलते हैं।
 THEMES = {
-    "Soft": {"bg": "#EFE9E1", "card": "#FAF6F0", "hover": "#E6DED3", "text": "#3B3A38", "muted": "#857E75", "accent": "#5F86B8", "scheme": "light"},
-    "Light": {"bg": "#FFFFFF", "card": "#F1F2F5", "hover": "#E4E6EB", "text": "#111111", "muted": "#666A73", "accent": "#1A73E8", "scheme": "light"},
-    "Dim": {"bg": "#15181E", "card": "#232830", "hover": "#2E343E", "text": "#E6E8EB", "muted": "#98A0AB", "accent": "#6AA9FF", "scheme": "dark"},
-    "Dark": {"bg": "#000000", "card": "#1C1C1E", "hover": "#2A2A2D", "text": "#FFFFFF", "muted": "#9A9AA0", "accent": "#6AA9FF", "scheme": "dark"},
+    "Soft": {"bg": "#F2EEE8", "card": "#FFFFFF", "hover": "#E6DFD5", "text": "#2F3237", "muted": "#7B766E", "accent": "#4F8A8B", "scheme": "light"},
+    "Light": {"bg": "#F7F8FA", "card": "#FFFFFF", "hover": "#E6E9EF", "text": "#14171C", "muted": "#5F6672", "accent": "#2563EB", "scheme": "light"},
+    "Dim": {"bg": "#1B1F27", "card": "#272C36", "hover": "#363D4A", "text": "#E8EAEE", "muted": "#A3ABB8", "accent": "#7AB2FF", "scheme": "dark"},
+    "Dark": {"bg": "#000000", "card": "#1C1C1E", "hover": "#2E2E32", "text": "#FFFFFF", "muted": "#A0A0A8", "accent": "#6AA9FF", "scheme": "dark"},
 }
 st.session_state.setdefault("mode", "Soft")
 if st.session_state["mode"] not in THEMES:
@@ -55,30 +55,64 @@ T = THEMES[st.session_state["mode"]]
 CSS = """
 <style>
 :root {color-scheme: __SCHEME__;}
-.stApp, [data-testid="stHeader"] {background:__BG__;}
+.stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {background:__BG__ !important;}
 .stApp {color:__TEXT__; font-weight:700;}
-.stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea, .stApp h1, .stApp h2, .stApp h3, .stApp summary {color:__TEXT__ !important;}
-.stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea {font-size:1.15rem !important; font-weight:700 !important;}
+
+/* टेक्स्ट */
+.stApp p, .stApp label, .stApp li, .stApp h1, .stApp h2, .stApp h3, .stApp summary {color:__TEXT__ !important;}
+.stApp p, .stApp label, .stApp li {font-size:1.15rem !important; font-weight:700 !important;}
 .stApp h1 {font-size:2.7rem !important; font-weight:800 !important;}
 .stApp h2, .stApp h3 {font-size:1.9rem !important; font-weight:800 !important;}
 [data-testid="stCaptionContainer"] p {font-size:1.05rem !important; font-weight:600 !important; color:__MUTED__ !important;}
-.card {background:__CARD__; border-radius:24px; padding:22px 24px; margin-bottom:14px;}
-.card, .card span {color:__TEXT__;}
-.big {font-size:2.6rem; font-weight:800;}
 .muted {color:__MUTED__ !important; font-size:1.1rem; font-weight:700;}
-div.stButton > button, div.stDownloadButton > button {border-radius:18px; padding:16px 8px; background:__CARD__; border:0;}
-div.stButton > button p, div.stDownloadButton > button p {font-size:1.2rem !important; font-weight:800 !important; color:__TEXT__ !important;}
-div.stButton > button:hover, div.stDownloadButton > button:hover {background:__HOVER__;}
-div.stButton > button:hover p, div.stDownloadButton > button:hover p {color:__ACCENT__ !important;}
-[data-testid="stBaseButton-primary"] {background:__ACCENT__ !important;}
+.big {font-size:2.6rem; font-weight:800;}
+
+/* card (storage वाला बॉक्स) */
+.card {background:__CARD__; border:1px solid __HOVER__; border-radius:24px; padding:22px 24px; margin-bottom:14px; box-shadow:0 2px 8px rgba(0,0,0,.08);}
+.card, .card span {color:__TEXT__;}
+
+/* बटन */
+div.stButton > button, div.stDownloadButton > button, [data-testid="stBaseButton-secondary"] {
+    border-radius:18px; padding:16px 8px; background-color:__CARD__ !important;
+    border:1px solid __HOVER__ !important; box-shadow:0 1px 3px rgba(0,0,0,.08);
+}
+div.stButton > button p, div.stDownloadButton > button p, [data-testid="stBaseButton-secondary"] p {font-size:1.2rem !important; font-weight:800 !important; color:__TEXT__ !important;}
+div.stButton > button:hover, div.stDownloadButton > button:hover, [data-testid="stBaseButton-secondary"]:hover {background-color:__HOVER__ !important; border-color:__ACCENT__ !important;}
+div.stButton > button:hover p, div.stDownloadButton > button:hover p, [data-testid="stBaseButton-secondary"]:hover p {color:__ACCENT__ !important;}
+[data-testid="stBaseButton-primary"] {background-color:__ACCENT__ !important; border-color:__ACCENT__ !important; border-radius:18px;}
 [data-testid="stBaseButton-primary"] p {color:#FFFFFF !important;}
-[data-baseweb="input"] > div, [data-baseweb="base-input"], [data-baseweb="select"] > div, [data-testid="stFileUploaderDropzone"] {background:__CARD__ !important; border-color:__HOVER__ !important;}
-[data-baseweb="select"] *, [data-baseweb="input"] input {color:__TEXT__ !important;}
-[data-baseweb="popover"] ul, [data-baseweb="popover"] [role="listbox"], [data-baseweb="menu"] {background:__CARD__ !important;}
-[data-baseweb="popover"] li, [data-baseweb="popover"] li * {color:__TEXT__ !important;}
-[data-testid="stExpander"], [data-testid="stVerticalBlockBorderWrapper"] {background:__CARD__; border-color:__HOVER__ !important; border-radius:18px;}
+
+/* लिखने वाले बॉक्स और dropdown */
+[data-testid="stTextInputRootElement"], [data-testid="stTextInputRootElement"] div,
+[data-testid="stNumberInputContainer"], [data-testid="stNumberInputContainer"] div,
+[data-baseweb="input"], [data-baseweb="input"] > div, [data-baseweb="base-input"],
+[data-baseweb="select"] > div, [data-baseweb="select"] > div > div,
+[data-testid="stFileUploaderDropzone"] {background-color:__CARD__ !important; border-color:__HOVER__ !important;}
+.stApp input, .stApp textarea {color:__TEXT__ !important; -webkit-text-fill-color:__TEXT__ !important; font-size:1.15rem !important; font-weight:700 !important;}
+.stApp input::placeholder, .stApp textarea::placeholder {color:__MUTED__ !important; -webkit-text-fill-color:__MUTED__ !important; opacity:1 !important;}
+[data-baseweb="select"] div, [data-baseweb="select"] span, [data-baseweb="select"] input {color:__TEXT__ !important; font-size:1.15rem !important; font-weight:700 !important;}
+[data-baseweb="select"] svg {fill:__MUTED__ !important;}
+[data-testid="stFileUploaderDropzone"] *:not(button):not(button *) {color:__TEXT__ !important;}
+
+/* dropdown की लिस्ट (ये पेज के बाहर खुलती है) */
+[data-baseweb="popover"], [data-baseweb="popover"] > div, [data-baseweb="menu"], [data-baseweb="popover"] ul, [data-baseweb="popover"] [role="listbox"] {background-color:__CARD__ !important;}
+[role="option"] {background-color:__CARD__ !important; color:__TEXT__ !important; font-size:1.15rem !important; font-weight:700 !important; padding-top:12px !important; padding-bottom:12px !important;}
+[role="option"] * {color:__TEXT__ !important; font-size:1.15rem !important; font-weight:700 !important;}
+[role="option"]:hover, [role="option"][aria-selected="true"] {background-color:__HOVER__ !important;}
+
+/* radio बटन */
+label[data-baseweb="radio"] > div:first-child {background-color:__CARD__ !important; border:2px solid __MUTED__ !important;}
+label[data-baseweb="radio"]:has(input:checked) > div:first-child {background-color:__ACCENT__ !important; border-color:__ACCENT__ !important;}
+label[data-baseweb="radio"]:has(input:checked) p {color:__ACCENT__ !important;}
+
+/* expander, tabs, alerts, progress */
+[data-testid="stExpander"] {background-color:__CARD__; border:1px solid __HOVER__ !important; border-radius:18px;}
+[data-testid="stExpander"] details, [data-testid="stExpander"] summary {background-color:transparent !important;}
 button[role="tab"] p {color:__MUTED__ !important;}
 button[role="tab"][aria-selected="true"] p {color:__ACCENT__ !important;}
+[data-baseweb="tab-highlight"] {background-color:__ACCENT__ !important;}
+[data-testid="stAlert"] {background-color:__CARD__ !important; border:1px solid __HOVER__; border-radius:16px;}
+[data-testid="stAlert"] p {color:__TEXT__ !important;}
 .stProgress > div > div > div > div {background-color:__ACCENT__ !important;}
 </style>
 """
