@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import shutil
+import tempfile
 import time
 import zipfile
 from datetime import datetime
@@ -301,6 +302,104 @@ def page_upload():
         st.success(f"{len(ups)} फाइलें save हो गईं।")
 
 
+def page_downloader():
+    st.subheader("⬇️ Video Downloader")
+    st.caption("YouTube, Instagram, Facebook और बाकी साइटों के लिंक। सिर्फ़ अपने या अनुमति वाले वीडियो डाउनलोड करो।")
+    try:
+        import yt_dlp
+    except ImportError:
+        st.error("yt-dlp install नहीं है। requirements.txt में `yt-dlp` जोड़ो।")
+        return
+
+    url = st.text_input("🔗 Video link", placeholder="https://...")
+    mode = st.radio("Type", ["Video", "Audio (MP3)"], horizontal=True)
+    quality = "Best"
+    if mode == "Video":
+        quality = st.selectbox("Quality", ["Best", "1080p", "720p", "480p", "360p"])
+    with st.expander("🍪 cookies.txt (optional)"):
+        st.caption(
+            "Private या login वाले वीडियो, या YouTube की 'Sign in' error के लिए। "
+            "ये फाइल आपके अकाउंट की चाबी है: किसी को मत दो और GitHub पर कभी मत डालो।"
+        )
+        ck = st.file_uploader("cookies.txt", type=["txt"], key="ck_file")
+
+    has_ffmpeg = shutil.which("ffmpeg") is not None
+    if not has_ffmpeg:
+        st.warning("ffmpeg नहीं मिला। Video एक ही फाइल वाली quality में आएगा और MP3 नहीं बनेगा। GitHub पर `packages.txt` में `ffmpeg` लिखो।")
+
+    if st.button("⬇️ Download", disabled=not url.strip(), type="primary"):
+        bar = st.progress(0.0, text="शुरू हो रहा है...")
+
+        def hook(d):
+            if d.get("status") == "downloading":
+                total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+                if total:
+                    frac = min(d.get("downloaded_bytes", 0) / total, 1.0)
+                    bar.progress(frac, text=f"{frac * 100:.0f}%")
+            elif d.get("status") == "finished":
+                bar.progress(1.0, text="प्रोसेस हो रहा है...")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            opts = {
+                "outtmpl": str(tmp / "%(title).80s-%(id)s.%(ext)s"),
+                "noplaylist": True,
+                "quiet": True,
+                "no_warnings": True,
+                "progress_hooks": [hook],
+                "max_filesize": 800 * 1024 * 1024,
+            }
+            if ck is not None:
+                cpath = tmp / "cookies.txt"
+                cpath.write_bytes(ck.getvalue())
+                opts["cookiefile"] = str(cpath)
+
+            if mode == "Audio (MP3)":
+                opts["format"] = "bestaudio/best"
+                if has_ffmpeg:
+                    opts["postprocessors"] = [{"key": "FFmpegExtractAudio", "preferredcodec": "mp3", "preferredquality": "192"}]
+            else:
+                h = None if quality == "Best" else int(quality[:-1])
+                hf = f"[height<={h}]" if h else ""
+                if has_ffmpeg:
+                    opts["format"] = f"bv*{hf}+ba/b{hf}/b"
+                    opts["merge_output_format"] = "mp4"
+                else:
+                    opts["format"] = f"b{hf}[ext=mp4]/b{hf}/b"
+
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    ydl.download([url.strip()])
+            except Exception as e:
+                msg = str(e)
+                bar.empty()
+                if "Sign in" in msg or "bot" in msg.lower():
+                    st.error("YouTube ने इस सर्वर को block किया है। cookies.txt डालकर देखो, या ऐप अपने कंप्यूटर/फोन पर चलाओ।")
+                elif "login" in msg.lower() or "private" in msg.lower():
+                    st.error("ये वीडियो private है या login माँगता है। cookies.txt डालकर देखो।")
+                elif "larger than max-filesize" in msg:
+                    st.error("वीडियो 800 MB से बड़ा है। कम quality चुनो।")
+                else:
+                    st.error(f"डाउनलोड नहीं हो पाया: {msg[:300]}")
+                return
+
+            done = [f for f in tmp.iterdir() if f.is_file() and f.name != "cookies.txt" and f.suffix not in {".part", ".ytdl"}]
+            if not done:
+                bar.empty()
+                st.error("कोई फाइल नहीं बनी। लिंक जाँचो।")
+                return
+            best = max(done, key=lambda x: x.stat().st_size)
+            dest = unique_path(ROOT / cat_of(best) / best.name)
+            shutil.move(str(best), str(dest))
+
+        bar.progress(1.0, text="पूरा हुआ ✅")
+        st.success(f"सेव हो गया: {dest.name} ({human(dest.stat().st_size)})")
+        c1, c2 = st.columns(2)
+        c1.button("👁️ Open", key="dl_open", on_click=open_preview, args=(dest,))
+        with open(dest, "rb") as fh:
+            c2.download_button("⬇️ Download", fh, dest.name, key="dl_get")
+
+
 def page_tools():
     t1, t2, t3, t4 = st.tabs(["📊 Storage", "👯 Duplicates", "🗑️ Trash", "💾 Backup"])
     files = all_files()
@@ -369,8 +468,14 @@ def page_tools():
 # ---------------------------------------------------------------- main
 st.title("My Files")
 st.session_state.setdefault("page", "Home")
-st.radio("Menu", ["Home", "Files", "Upload", "Tools"], key="page", horizontal=True, label_visibility="collapsed")
+st.radio("Menu", ["Home", "Files", "Upload", "Downloader", "Tools"], key="page", horizontal=True, label_visibility="collapsed")
 
 preview_block()
 
-{"Home": page_home, "Files": page_files, "Upload": page_upload, "Tools": page_tools}[st.session_state["page"]]()
+{
+    "Home": page_home,
+    "Files": page_files,
+    "Upload": page_upload,
+    "Downloader": page_downloader,
+    "Tools": page_tools,
+}[st.session_state["page"]]()
