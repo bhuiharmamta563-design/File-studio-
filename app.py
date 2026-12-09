@@ -40,24 +40,54 @@ TRASH.mkdir(exist_ok=True)
 for _c in CATS:
     (ROOT / _c).mkdir(exist_ok=True)
 
-st.markdown(
-    """
-    <style>
-    .stApp {background:#000; color:#fff; font-weight:700;}
-    .stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea {font-size:1.15rem !important; font-weight:700 !important;}
-    .stApp h1 {font-size:2.7rem !important; font-weight:800 !important;}
-    .stApp h2, .stApp h3 {font-size:1.9rem !important; font-weight:800 !important;}
-    [data-testid="stCaptionContainer"] p {font-size:1.05rem !important; font-weight:600 !important;}
-    .card {background:#1c1c1e; border-radius:24px; padding:22px 24px; margin-bottom:14px;}
-    .big {font-size:2.6rem; font-weight:800;}
-    .muted {color:#9a9aa0; font-size:1.1rem; font-weight:700;}
-    div.stButton > button, div.stDownloadButton > button {border-radius:18px; padding:16px 8px; background:#1c1c1e; color:#fff; border:0;}
-    div.stButton > button p, div.stDownloadButton > button p {font-size:1.2rem !important; font-weight:800 !important;}
-    div.stButton > button:hover {background:#2a2a2d; color:#6aa9ff;}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+# Soft हमेशा default रहता है; बाकी modes ऊपर Mode बटन से बदलते हैं।
+THEMES = {
+    "Soft": {"bg": "#EFE9E1", "card": "#FAF6F0", "hover": "#E6DED3", "text": "#3B3A38", "muted": "#857E75", "accent": "#5F86B8", "scheme": "light"},
+    "Light": {"bg": "#FFFFFF", "card": "#F1F2F5", "hover": "#E4E6EB", "text": "#111111", "muted": "#666A73", "accent": "#1A73E8", "scheme": "light"},
+    "Dim": {"bg": "#15181E", "card": "#232830", "hover": "#2E343E", "text": "#E6E8EB", "muted": "#98A0AB", "accent": "#6AA9FF", "scheme": "dark"},
+    "Dark": {"bg": "#000000", "card": "#1C1C1E", "hover": "#2A2A2D", "text": "#FFFFFF", "muted": "#9A9AA0", "accent": "#6AA9FF", "scheme": "dark"},
+}
+st.session_state.setdefault("mode", "Soft")
+if st.session_state["mode"] not in THEMES:
+    st.session_state["mode"] = "Soft"
+T = THEMES[st.session_state["mode"]]
+
+CSS = """
+<style>
+:root {color-scheme: __SCHEME__;}
+.stApp, [data-testid="stHeader"] {background:__BG__;}
+.stApp {color:__TEXT__; font-weight:700;}
+.stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea, .stApp h1, .stApp h2, .stApp h3, .stApp summary {color:__TEXT__ !important;}
+.stApp p, .stApp label, .stApp li, .stApp input, .stApp textarea {font-size:1.15rem !important; font-weight:700 !important;}
+.stApp h1 {font-size:2.7rem !important; font-weight:800 !important;}
+.stApp h2, .stApp h3 {font-size:1.9rem !important; font-weight:800 !important;}
+[data-testid="stCaptionContainer"] p {font-size:1.05rem !important; font-weight:600 !important; color:__MUTED__ !important;}
+.card {background:__CARD__; border-radius:24px; padding:22px 24px; margin-bottom:14px;}
+.card, .card span {color:__TEXT__;}
+.big {font-size:2.6rem; font-weight:800;}
+.muted {color:__MUTED__ !important; font-size:1.1rem; font-weight:700;}
+div.stButton > button, div.stDownloadButton > button {border-radius:18px; padding:16px 8px; background:__CARD__; border:0;}
+div.stButton > button p, div.stDownloadButton > button p {font-size:1.2rem !important; font-weight:800 !important; color:__TEXT__ !important;}
+div.stButton > button:hover, div.stDownloadButton > button:hover {background:__HOVER__;}
+div.stButton > button:hover p, div.stDownloadButton > button:hover p {color:__ACCENT__ !important;}
+[data-testid="stBaseButton-primary"] {background:__ACCENT__ !important;}
+[data-testid="stBaseButton-primary"] p {color:#FFFFFF !important;}
+[data-baseweb="input"] > div, [data-baseweb="base-input"], [data-baseweb="select"] > div, [data-testid="stFileUploaderDropzone"] {background:__CARD__ !important; border-color:__HOVER__ !important;}
+[data-baseweb="select"] *, [data-baseweb="input"] input {color:__TEXT__ !important;}
+[data-baseweb="popover"] ul, [data-baseweb="popover"] [role="listbox"], [data-baseweb="menu"] {background:__CARD__ !important;}
+[data-baseweb="popover"] li, [data-baseweb="popover"] li * {color:__TEXT__ !important;}
+[data-testid="stExpander"], [data-testid="stVerticalBlockBorderWrapper"] {background:__CARD__; border-color:__HOVER__ !important; border-radius:18px;}
+button[role="tab"] p {color:__MUTED__ !important;}
+button[role="tab"][aria-selected="true"] p {color:__ACCENT__ !important;}
+.stProgress > div > div > div > div {background-color:__ACCENT__ !important;}
+</style>
+"""
+for _k, _v in {
+    "__SCHEME__": T["scheme"], "__BG__": T["bg"], "__CARD__": T["card"], "__HOVER__": T["hover"],
+    "__TEXT__": T["text"], "__MUTED__": T["muted"], "__ACCENT__": T["accent"],
+}.items():
+    CSS = CSS.replace(_k, _v)
+st.markdown(CSS, unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- helpers
 def human(n):
@@ -472,6 +502,7 @@ def page_tools():
 
 # ---------------------------------------------------------------- main
 st.title("My Files")
+st.radio("🎨 Mode", list(THEMES), key="mode", horizontal=True)
 st.session_state.setdefault("page", "Home")
 st.radio("Menu", ["Home", "Files", "Upload", "Downloader", "Tools"], key="page", horizontal=True, label_visibility="collapsed")
 
